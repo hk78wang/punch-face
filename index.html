@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>펀치 페이스</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 오락실 펀치머신처럼 시끄럽고 유쾌하게
+   IDEA: 인형뽑기·펀치머신 오락기 화면 — 카메라 화면이 곧 링
+   PICTURE: 전체화면 얼굴 + 아래 좌우 빨강/파랑 글러브
+   COLOUR and TYPE: 검정 하우징, 빨강 #ff2d3d, 파랑 #2f8cff, 노랑 별 #ffd93b / Black Han Sans
+   LAYOUT: 풀스크린 캔버스, 상단 점수, 하단 좌우 글러브 버튼 */
+:root{color-scheme:dark;--red:#ff2d3d;--blue:#2f8cff;--yel:#ffd93b;--ink:#fff;--bg:#0d0b12}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+.card,#hint,#err,.note,.btn,.big{word-break:keep-all;overflow-wrap:break-word;text-wrap:pretty}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans KR",system-ui,sans-serif;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#stage{position:fixed;inset:0}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+#ring{position:absolute;border:3px dashed var(--yel);border-radius:50%;pointer-events:none;transition:opacity .6s;opacity:0;box-shadow:0 0 0 2000px rgba(0,0,0,.0)}
+#ring.on{opacity:.9}
+#hud{position:absolute;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top) + 12px) 16px 8px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;text-shadow:0 2px 6px rgba(0,0,0,.6)}
+.tag{font-family:"Do Hyeon","Noto Sans KR",sans-serif;font-size:22px;line-height:1}
+.meter{width:min(42vw,200px);height:12px;border-radius:8px;background:rgba(255,255,255,.18);overflow:hidden;margin-top:6px;border:2px solid rgba(255,255,255,.5)}
+.meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,#c58bd8,#6b2a7a);transition:width .3s}
+#combo{text-align:right}
+#combo b{font-family:"Do Hyeon","Noto Sans KR",sans-serif;font-size:40px;color:var(--yel);display:block;line-height:1}
+#hint{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 78px);transform:translateX(-50%);background:rgba(0,0,0,.6);padding:8px 14px;border-radius:20px;font-size:14px;white-space:nowrap;pointer-events:none;transition:opacity .5s}
+.glove{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 64px);width:clamp(120px,32vw,200px);aspect-ratio:200/260;border:0;background:none;padding:0;cursor:pointer;z-index:3}
+.glove svg{width:100%;height:100%;display:block;filter:drop-shadow(0 10px 14px rgba(0,0,0,.5));transform-origin:50% 80%}
+#gl{left:max(2vw,8px);transform:rotate(14deg)}
+#gr{right:max(2vw,8px);transform:rotate(-14deg)}
+.glove:active svg{filter:drop-shadow(0 4px 6px rgba(0,0,0,.5)) brightness(1.1)}
+.glove:focus-visible{outline:3px solid var(--yel);outline-offset:4px;border-radius:30px}
+#bar{position:absolute;bottom:0;left:0;right:0;padding:8px 12px calc(env(safe-area-inset-bottom) + 10px);display:flex;justify-content:center;gap:8px;flex-wrap:wrap;z-index:4}
+.btn{min-height:44px;padding:0 14px;border-radius:22px;border:2px solid rgba(255,255,255,.7);background:rgba(0,0,0,.55);color:#fff;font:700 14px "Noto Sans KR",sans-serif;cursor:pointer}
+.btn:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.pow{position:absolute;font-family:"Do Hyeon","Noto Sans KR",sans-serif;font-size:clamp(40px,12vw,72px);color:var(--yel);-webkit-text-stroke:3px #1a0f1f;pointer-events:none;z-index:5;transform:translate(-50%,-50%);animation:pow .6s ease-out forwards}
+@keyframes pow{0%{transform:translate(-50%,-50%) scale(.3) rotate(-12deg);opacity:1}30%{transform:translate(-50%,-60%) scale(1.15) rotate(6deg)}100%{transform:translate(-50%,-110%) scale(1) rotate(0);opacity:0}}
+.shake{animation:shk .25s}
+@keyframes shk{20%{transform:translate(-8px,4px)}40%{transform:translate(7px,-5px)}60%{transform:translate(-5px,3px)}80%{transform:translate(3px,-2px)}}
+/* start screen */
+#start{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 20px);background:radial-gradient(120% 80% at 50% 20%,#3a1442 0%,#14091a 60%,#0d0b12 100%);overflow:auto}
+.card{width:min(440px,100%);text-align:center}
+.card h1{font-family:"Do Hyeon","Noto Sans KR",sans-serif;font-size:clamp(48px,14vw,68px);line-height:1.1;margin:8px 0 10px;color:#fff;font-weight:400;letter-spacing:.02em;text-shadow:0 3px 0 #b3101e}
+.card p{margin:0 auto 18px;color:#efe6f4;max-width:22em;font-size:16px;line-height:1.65}
+.hero{display:flex;justify-content:center;gap:4px;margin-bottom:6px}
+.hero svg{width:110px;height:143px}
+.big{display:block;width:100%;min-height:56px;border-radius:28px;border:0;font:900 18px "Noto Sans KR",sans-serif;color:#fff;margin:10px 0;cursor:pointer;box-shadow:0 5px 0 rgba(0,0,0,.35)}
+.big:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.35)}
+.big.r{background:var(--red)}.big.b{background:var(--blue)}.big.g{background:transparent;border:2px solid rgba(255,255,255,.5);box-shadow:none;font-size:16px}
+.note{font-size:13px;line-height:1.6;color:#c6b6d0;margin:14px auto 0;max-width:24em}
+#err{color:#ffb3b9;font-size:14px;min-height:1.5em;margin-top:8px}
+input[type=file]{display:none}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){.pow{animation-duration:.01s}.shake{animation:none}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="cv"></canvas>
+  <div id="ring"></div>
+  <div id="hud">
+    <div><div class="tag">멍 지수</div><div class="meter"><i id="mt"></i></div></div>
+    <div id="combo"><b id="hits">0</b><span class="tag" style="font-size:16px">HIT</span></div>
+  </div>
+  <div id="hint">얼굴 한가운데를 톡 눌러 과녁을 맞추세요</div>
+  <button class="glove" id="gl" aria-label="왼쪽 글러브 펀치"></button>
+  <button class="glove" id="gr" aria-label="오른쪽 글러브 펀치"></button>
+  <div id="bar">
+    <button class="btn" id="bReset">멍 지우기</button>
+    <button class="btn" id="bSmall" aria-label="얼굴 과녁 작게">과녁 −</button>
+    <button class="btn" id="bBig" aria-label="얼굴 과녁 크게">과녁 +</button>
+    <button class="btn" id="bFlip" hidden>카메라 전환</button>
+    <button class="btn" id="bNew">새 사진</button>
+  </div>
+</div>
+
+<div id="start">
+  <div class="card">
+    <div class="hero" id="hero"></div>
+    <h1>펀치 페이스</h1>
+    <p>앞사람 얼굴을 찍고<br>좌우 글러브를 연타하세요.<br>때릴수록 얼굴이 출렁이고<br>멍이 퍼렇게 올라와요.<br>양쪽 멍이 다 차면 <b style="color:#ff5a66">코피가 팡!</b></p>
+    <button class="big r" id="sLive">실시간 카메라로 하기</button>
+    <button class="big b" id="sShot">사진 찍어서 하기</button>
+    <button class="big g" id="sAlbum">앨범에서 사진 고르기</button>
+    <div id="err"></div>
+    <div class="note">사진은 이 폰 안에서만 처리되고<br>어디에도 저장·전송되지 않아요.<br>장난은 친구 동의 받고!</div>
+  </div>
+</div>
+<input type="file" id="fShot" accept="image/*" capture="environment">
+<input type="file" id="fAlbum" accept="image/*">
+
+<script>
+{
+const $=id=>document.getElementById(id);
+function gloveSVG(c1,c2,id,flip){
+  return `<svg viewBox="0 0 200 260" aria-hidden="true"><defs>
+  <radialGradient id="g${id}" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".25" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></radialGradient>
+  <linearGradient id="c${id}" x1="0" x2="1"><stop offset="0" stop-color="#1d3fa8"/><stop offset=".5" stop-color="#3a63e0"/><stop offset="1" stop-color="#16308a"/></linearGradient>
+  <pattern id="z${id}" width="22" height="16" patternUnits="userSpaceOnUse"><rect width="22" height="16" fill="${c2}"/><path d="M0 12 L5.5 4 L11 12 L16.5 4 L22 12" stroke="#1d3fa8" stroke-width="4" fill="none"/></pattern></defs>
+  <g ${flip?'transform="translate(200 0) scale(-1 1)"':''}>
+  <rect x="52" y="196" width="104" height="56" rx="10" fill="url(#z${id})" stroke="#1a0f1f" stroke-width="4"/>
+  <rect x="48" y="168" width="112" height="38" rx="10" fill="url(#c${id})" stroke="#1a0f1f" stroke-width="4"/>
+  <polygon points="104,172 109,184 122,184 112,192 116,204 104,196 92,204 96,192 86,184 99,184" fill="#ffd93b" stroke="#1a0f1f" stroke-width="2"/>
+  <path d="M46 160 C20 100 34 26 104 20 C170 16 190 80 178 138 C172 166 150 176 112 176 L76 176 C58 176 50 172 46 160Z" fill="url(#g${id})" stroke="#1a0f1f" stroke-width="5"/>
+  <path d="M46 150 C26 128 26 96 46 86 C64 78 78 96 74 120 C72 136 64 150 46 150Z" fill="${c2}" stroke="#1a0f1f" stroke-width="4"/>
+  <path d="M78 60 C100 44 140 44 160 66" stroke="#1a0f1f" stroke-opacity=".35" stroke-width="3" fill="none"/>
+  <ellipse cx="88" cy="52" rx="22" ry="11" fill="#fff" opacity=".35" transform="rotate(-20 88 52)"/>
+  </g></svg>`;
+}
+$('gl').innerHTML=gloveSVG('#ff4a57','#b3101e','L',false);
+$('gr').innerHTML=gloveSVG('#4aa3ff','#1554b8','R',true);
+$('hero').innerHTML=gloveSVG('#ff4a57','#b3101e','hL',false)+gloveSVG('#4aa3ff','#1554b8','hR',true);
+
+/* ---------- WebGL ---------- */
+const cv=$('cv');
+const gl=cv.getContext('webgl',{preserveDrawingBuffer:false,antialias:false});
+const VS=`attribute vec2 a;varying vec2 v;void main(){v=vec2((a.x+1.)*.5,(1.-a.y)*.5);gl_Position=vec4(a,0.,1.);}`;
+const FS=`precision highp float;
+uniform sampler2D tex;uniform vec2 res,src,hc,d;uniform float mir,hr,flash;uniform vec4 br[12];uniform int nb;uniform vec4 ns;uniform float tm;varying vec2 v;
+float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+void main(){
+ vec2 p=v*res;
+ vec2 q=(p-hc)/hr;float f=exp(-dot(q,q)*1.4);
+ vec2 sp=p-d*f;
+ float L=length(d);
+ if(L>0.){vec2 u=d/L;float s=dot(sp-hc,u);sp-=u*s*min(L/hr,.6)*f*.6;}
+ vec3 tint=vec3(1.);float red=0.;
+ for(int i=0;i<12;i++){if(i>=nb)break;vec4 b=br[i];
+  float bd=length(sp-b.xy)/b.z;float m=smoothstep(1.3,0.,bd)*b.w;
+  sp=b.xy+(sp-b.xy)*(1.-.22*m);
+ }
+ for(int i=0;i<12;i++){if(i>=nb)break;vec4 b=br[i];
+  float bd=length(sp-b.xy)/b.z;
+  float nz=n(sp/b.z*3.+b.xy*.01)*.6+n(sp/b.z*7.)*.4;
+  float core=smoothstep(1.,.15,bd+(nz-.5)*.5)*b.w;
+  float halo=smoothstep(1.7,.4,bd)*b.w;
+  red=max(red,halo*.5);
+  vec3 bc=mix(vec3(.62,.38,.62),vec3(.36,.16,.42),smoothstep(.5,1.,core));
+  tint=mix(tint,tint*bc,clamp(core*1.1,0.,.92));
+ }
+ float bl=0.,hl=0.;
+ if(ns.w>0.){for(int k=0;k<2;k++){float sg=k==0?-1.:1.;
+  vec2 o=ns.xy+vec2(sg*.075*ns.z,.13*ns.z);float L=ns.w*ns.z*(k==0?1.:.85);
+  float y=sp.y-o.y;float t=clamp(y/max(L,1.),0.,1.);
+  float wob=sin(y/ns.z*14.+sg*2.)*.018*ns.z+sg*t*t*.05*ns.z;
+  float w=ns.z*(.042-.018*t)*(1.+.15*sin(y/ns.z*30.+tm*2.));
+  float dx=sp.x-o.x-wob;
+  float m=step(-.02*ns.z,y)*step(y,L)*smoothstep(w,w*.6,abs(dx));
+  float dr=smoothstep(ns.z*.06,ns.z*.045,length(sp-vec2(o.x+sg*.05*ns.z,o.y+L)));
+  float pud=smoothstep(ns.z*.07,ns.z*.03,length((sp-o)*vec2(1.,1.6)));
+  float a=max(max(m,dr),pud);bl=max(bl,a);
+  hl=max(hl,a*smoothstep(w*.5,w*.1,abs(dx+w*.35))*step(0.,y)*step(y,L));}}
+ float sa=res.x/res.y,ta=src.x/src.y;vec2 uv=sp/res;
+ if(sa>ta)uv.y=(uv.y-.5)*ta/sa+.5;else uv.x=(uv.x-.5)*sa/ta+.5;
+ if(mir>.5)uv.x=1.-uv.x;
+ vec3 c=texture2D(tex,clamp(uv,0.,1.)).rgb;
+ c=mix(c,c*vec3(1.08,.72,.74),red);
+ c*=tint;
+ c=mix(c,vec3(.55,.02,.05),bl*.95);c=mix(c,vec3(1.,.55,.55),hl*.55);
+ c=mix(c,vec3(1.,.95,.8),flash*f*.5);
+ gl_FragColor=vec4(c,1.);
+}`;
+let prog,U={},tex;
+function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(o);return o}
+let glOK=false;
+try{
+  prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(prog);gl.useProgram(prog);
+  const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+  const a=gl.getAttribLocation(prog,'a');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
+  ['tex','res','src','hc','d','mir','hr','flash','br','nb','ns','tm'].forEach(k=>U[k]=gl.getUniformLocation(prog,k));
+  tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  glOK=true;
+}catch(e){$('err').textContent='이 기기에서 그래픽(WebGL)을 쓸 수 없어요.'}
+
+/* ---------- state ---------- */
+const S={src:null,live:false,srcW:1,srcH:1,mir:false,face:{x:.5,y:.4,r:.27},d:[0,0],vel:[0,0],hc:[0,0],flash:0,bruises:[],hits:0,nose:{on:false,len:0,goal:0},facing:'environment',stream:null};
+const video=document.createElement('video');video.playsInline=true;video.muted=true;video.setAttribute('playsinline','');
+let W=0,H=0,dpr=1;
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*dpr;cv.height=H*dpr;placeRing()}
+addEventListener('resize',resize);
+const R=()=>S.face.r*Math.min(W,H*0.8);
+function placeRing(){const r=$('ring'),rr=R();r.style.width=r.style.height=rr*2+'px';r.style.left=S.face.x*W-rr+'px';r.style.top=S.face.y*H-rr*1.15+'px';r.style.height=rr*2.3+'px'}
+function showRing(){const r=$('ring');placeRing();r.classList.add('on');clearTimeout(showRing.t);showRing.t=setTimeout(()=>r.classList.remove('on'),1400)}
+
+/* ---------- sources ---------- */
+function begin(){ $('start').hidden=true; resize(); showRing(); updateHud(); }
+async function startLive(){
+  $('err').textContent='';
+  try{
+    if(S.stream)S.stream.getTracks().forEach(t=>t.stop());
+    S.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:S.facing,width:{ideal:1280},height:{ideal:720}},audio:false});
+    video.srcObject=S.stream;await video.play();
+    S.src=video;S.live=true;S.mir=S.facing==='user';S.srcW=video.videoWidth;S.srcH=video.videoHeight;
+    $('bFlip').hidden=false;$('bNew').textContent='처음으로';begin();
+  }catch(e){
+    $('err').textContent='여기선 실시간 카메라가 막혀 있어요. "사진 찍어서 하기"를 눌러 주세요.';
+  }
+}
+function loadFile(f){
+  if(!f)return;const img=new Image();
+  img.onload=()=>{S.src=img;S.live=false;S.mir=false;S.srcW=img.naturalWidth;S.srcH=img.naturalHeight;
+    gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);
+    $('bFlip').hidden=true;$('bNew').textContent='새 사진';resetBruise();begin();};
+  img.onerror=()=>{$('err').textContent='사진을 열지 못했어요.'};
+  img.src=URL.createObjectURL(f);
+}
+$('sLive').onclick=()=>{initAudio();startLive()};
+$('sShot').onclick=()=>{initAudio();$('fShot').click()};
+$('sAlbum').onclick=()=>{initAudio();$('fAlbum').click()};
+$('fShot').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};
+$('fAlbum').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};
+$('bNew').onclick=()=>{if(S.stream){S.stream.getTracks().forEach(t=>t.stop());S.stream=null}S.src=null;$('start').hidden=false};
+$('bFlip').onclick=()=>{S.facing=S.facing==='user'?'environment':'user';startLive()};
+$('bReset').onclick=resetBruise;
+$('bSmall').onclick=()=>{S.face.r=Math.max(.12,S.face.r-.03);showRing()};
+$('bBig').onclick=()=>{S.face.r=Math.min(.5,S.face.r+.03);showRing()};
+cv.addEventListener('pointerdown',e=>{S.face.x=e.clientX/W;S.face.y=e.clientY/H;showRing();$('hint').style.opacity=0});
+
+/* ---------- sound ---------- */
+let ac=null;
+function initAudio(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}}
+function thump(p){
+  if(!ac)return;try{
+  const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();
+  o.frequency.setValueAtTime(160*p,t);o.frequency.exponentialRampToValueAtTime(40,t+.18);
+  g.gain.setValueAtTime(.9,t);g.gain.exponentialRampToValueAtTime(.001,t+.22);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.25);
+  const len=ac.sampleRate*.08,buf=ac.createBuffer(1,len,ac.sampleRate),d=buf.getChannelData(0);
+  for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,3);
+  const n=ac.createBufferSource(),ng=ac.createGain(),f=ac.createBiquadFilter();f.type='lowpass';f.frequency.value=1800;
+  n.buffer=buf;ng.gain.value=.6;n.connect(f).connect(ng).connect(ac.destination);n.start(t);}catch(e){}
+}
+
+/* ---------- punch ---------- */
+const SPOTS=[{k:'eye',x:-.33,y:-.12,s:.24,w:3},{k:'cheek',x:-.45,y:.2,s:.3,w:3},{k:'brow',x:-.22,y:-.42,s:.22,w:1.5},{k:'jaw',x:-.3,y:.5,s:.24,w:1.5},{k:'lip',x:-.1,y:.38,s:.16,w:1}];
+const WORDS=['퍽!','빡!','쾅!','퍼억!','뻑!'];
+function pickSpot(){const tot=SPOTS.reduce((a,s)=>a+s.w,0);let r=Math.random()*tot;for(const s of SPOTS){if((r-=s.w)<0)return s}return SPOTS[0]}
+function punch(side){
+  if(!S.src)return;
+  const sp=pickSpot(),sg=side==='L'?1:-1,rr=R();
+  const ox=sp.x*sg+(Math.random()-.5)*.08,oy=sp.y+(Math.random()-.5)*.08;
+  const ix=S.face.x*W+ox*rr,iy=S.face.y*H+oy*rr;
+  const el=$(side==='L'?'gl':'gr'),svg=el.firstElementChild,b=el.getBoundingClientRect();
+  const dx=ix-(b.left+b.width/2),dy=iy-(b.top+b.height*.25);
+  const rot=side==='L'?-14:14;
+  const fast=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  svg.getAnimations().forEach(a=>a.cancel());
+  svg.animate([{transform:'none'},{transform:`translate(${dx*.92}px,${dy*.92}px) rotate(${rot}deg) scale(.78)`,offset:.42},{transform:`translate(${dx*.8}px,${dy*.8}px) rotate(${rot}deg) scale(.82)`,offset:.55},{transform:'none'}],{duration:fast?160:380,easing:'cubic-bezier(.2,.9,.3,1)'});
+  setTimeout(()=>impact(side,ox,oy,sp,ix,iy),fast?60:150);
+}
+function impact(side,ox,oy,sp,ix,iy){
+  const sg=side==='L'?1:-1,rr=R();
+  S.hc=[ix*dpr,iy*dpr];
+  S.vel[0]+=sg*rr*dpr*14;S.vel[1]+=-rr*dpr*3*(Math.random()+.3);
+  S.flash=1;
+  const key=side+sp.k;let bz=S.bruises.find(z=>z.key===key);
+  if(bz){bz.a=Math.min(1,bz.a+.28);bz.s=Math.min(sp.s*1.6,bz.s*1.06)}
+  else{if(S.bruises.length>=12)S.bruises.shift();S.bruises.push({key,ox,oy,s:sp.s,a:.35})}
+  S.hits++;updateHud();thump(.8+Math.random()*.4);
+  const sum=z=>S.bruises.filter(b=>b.key[0]===z).reduce((a,b)=>a+b.a,0);
+  if(S.nose.on){S.nose.goal=Math.min(.75,S.nose.goal+.04)}
+  else if(sum('L')>=1&&sum('R')>=1){S.nose.on=true;S.nose.goal=.32;
+    setTimeout(()=>{const q=document.createElement('div');q.className='pow';q.textContent='코피 팡!';q.style.color='#ff3b4a';
+    q.style.left=S.face.x*W+'px';q.style.top=S.face.y*H+R()*.1+'px';q.style.animationDuration='1.1s';$('stage').appendChild(q);setTimeout(()=>q.remove(),1150);thump(.6)},180)}
+  try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}
+  const p=document.createElement('div');p.className='pow';p.textContent=WORDS[Math.random()*WORDS.length|0];
+  p.style.left=ix+'px';p.style.top=iy+'px';p.style.color=side==='L'?'#ffd93b':'#fff36b';$('stage').appendChild(p);setTimeout(()=>p.remove(),650);
+  const st=$('cv');st.classList.remove('shake');void st.offsetWidth;st.classList.add('shake');
+}
+function resetBruise(){S.nose={on:false,len:0,goal:0};S.bruises=[];S.hits=0;S.d=[0,0];S.vel=[0,0];updateHud()}
+function updateHud(){$('hits').textContent=S.hits;const tot=S.bruises.reduce((a,b)=>a+b.a,0);$('mt').style.width=Math.min(100,tot/4*100)+'%'}
+$('gl').addEventListener('pointerdown',e=>{e.preventDefault();initAudio();punch('L')});
+$('gr').addEventListener('pointerdown',e=>{e.preventDefault();initAudio();punch('R')});
+$('gl').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();punch('L')}});
+$('gr').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();punch('R')}});
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft')punch('L');if(e.key==='ArrowRight')punch('R')});
+
+/* ---------- loop ---------- */
+const BR=new Float32Array(48);let last=performance.now();
+function frame(now){
+  requestAnimationFrame(frame);
+  const dt=Math.min(.033,(now-last)/1000);last=now;
+  for(let i=0;i<2;i++){const a=-260*S.d[i]-11*S.vel[i];S.vel[i]+=a*dt;S.d[i]+=S.vel[i]*dt}
+  S.flash=Math.max(0,S.flash-dt*5);
+  if(S.nose.on)S.nose.len+=(S.nose.goal-S.nose.len)*Math.min(1,dt*1.6);
+  if(!glOK||!S.src)return;
+  if(S.live){if(video.readyState<2)return;S.srcW=video.videoWidth;S.srcH=video.videoHeight;gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,video)}
+  gl.viewport(0,0,cv.width,cv.height);
+  const rr=R()*dpr,fx=S.face.x*W*dpr,fy=S.face.y*H*dpr;
+  S.bruises.forEach((b,i)=>{BR[i*4]=fx+b.ox*rr;BR[i*4+1]=fy+b.oy*rr;BR[i*4+2]=b.s*rr;BR[i*4+3]=b.a});
+  gl.uniform1i(U.tex,0);gl.uniform2f(U.res,cv.width,cv.height);gl.uniform2f(U.src,S.srcW||1,S.srcH||1);
+  gl.uniform2f(U.hc,S.hc[0],S.hc[1]);gl.uniform2f(U.d,S.d[0],S.d[1]);gl.uniform1f(U.mir,S.mir?1:0);
+  gl.uniform1f(U.hr,rr*1.25);gl.uniform1f(U.flash,S.flash);gl.uniform4fv(U.br,BR);gl.uniform1i(U.nb,S.bruises.length);
+  gl.uniform4f(U.ns,fx,fy,rr,S.nose.on?S.nose.len:0);gl.uniform1f(U.tm,now/1000);
+  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+}
+resize();requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
